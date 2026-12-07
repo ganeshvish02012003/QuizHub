@@ -133,9 +133,16 @@ export function QuizRunnerDialog({
           />
         </div>
 
-        <h3 className="mt-8 text-xl font-bold leading-8">
+        <h3 className="mt-8 whitespace-pre-wrap break-words text-xl font-bold leading-8">
           {currentQuestion.text}
         </h3>
+        {currentQuestion.diagram && (
+          <img
+            src={currentQuestion.diagram}
+            alt="Question diagram"
+            className="mt-4 max-h-80 max-w-full rounded-xl border border-slate-200 object-contain"
+          />
+        )}
         <div className="mt-5 space-y-3">
           {currentQuestion.options.map((option, index) => {
             const selected = activeRun.answers[activeRun.currentIndex] === index;
@@ -215,7 +222,7 @@ export function QuizRunnerDialog({
                 : `Not quite. Correct answer: ${currentFeedback.correctAnswer}`}
             </p>
             {currentFeedback.explanation && (
-              <p className="mt-2 text-sm leading-6">
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">
                 <span className="font-semibold">Explanation:</span>{" "}
                 {currentFeedback.explanation}
               </p>
@@ -329,9 +336,16 @@ export function QuizResultDialog({ result, onExplore, onPlayAgain }) {
                     <CircleX className="mt-0.5 shrink-0 text-rose-600" />
                   )}
                   <div>
-                    <p className="font-semibold">
+                    <p className="whitespace-pre-wrap break-words font-semibold">
                       {index + 1}. {question.text}
                     </p>
+                    {question.diagram && (
+                      <img
+                        src={question.diagram}
+                        alt={`Diagram for question ${index + 1}`}
+                        className="mt-3 max-h-64 max-w-full rounded-xl border border-slate-200 object-contain"
+                      />
+                    )}
                     <p className="mt-2 text-sm text-slate-600">
                       Your answer:{" "}
                       {question.selectedIndex < 0
@@ -344,7 +358,7 @@ export function QuizResultDialog({ result, onExplore, onPlayAgain }) {
                       </p>
                     )}
                     {question.explanation && (
-                      <p className="mt-3 rounded-xl bg-violet-50 px-3 py-2.5 text-sm leading-6 text-violet-900">
+                      <p className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-violet-50 px-3 py-2.5 text-sm leading-6 text-violet-900">
                         <span className="font-bold">Explanation:</span>{" "}
                         {question.explanation}
                       </p>

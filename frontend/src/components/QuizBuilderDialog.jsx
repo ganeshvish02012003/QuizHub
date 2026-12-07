@@ -1,4 +1,5 @@
-import { LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { ImagePlus, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 
 function QuizBuilderDialog({
   open,
@@ -14,6 +15,8 @@ function QuizBuilderDialog({
   onUpdateQuestion,
   onUpdateOption,
 }) {
+  const [diagramErrors, setDiagramErrors] = useState({});
+
   if (!open) return null;
 
   return (
@@ -138,20 +141,108 @@ function QuizBuilderDialog({
                 key={questionIndex}
                 className="rounded-2xl border border-slate-200 p-4 sm:p-5"
               >
-                <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <legend className="font-bold">
                     Question {questionIndex + 1}
                   </legend>
-                  {quizDraft.questions.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveQuestion(questionIndex)}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-rose-600 hover:bg-rose-50"
-                    >
-                      <Trash2 size={16} /> Remove
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50">
+                      <ImagePlus size={17} />
+                      <span>
+                        {question.diagram ? "Change diagram" : "Add diagram"}
+                        <span className="block text-[10px] font-normal text-slate-500">
+                          PNG, JPG, or WebP, up to 200 KB
+                        </span>
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="sr-only"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = "";
+                          if (!file) return;
+
+                          if (
+                            !["image/png", "image/jpeg", "image/webp"].includes(
+                              file.type
+                            )
+                          ) {
+                            setDiagramErrors((errors) => ({
+                              ...errors,
+                              [questionIndex]:
+                                "Choose a PNG, JPG, or WebP image.",
+                            }));
+                            return;
+                          }
+                          if (file.size > 200 * 1024) {
+                            setDiagramErrors((errors) => ({
+                              ...errors,
+                              [questionIndex]:
+                                "Diagram images must be 200 KB or smaller.",
+                            }));
+                            return;
+                          }
+
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result !== "string") {
+                              setDiagramErrors((errors) => ({
+                                ...errors,
+                                [questionIndex]: "Could not read this image.",
+                              }));
+                              return;
+                            }
+                            onUpdateQuestion(questionIndex, {
+                              diagram: reader.result,
+                            });
+                            setDiagramErrors((errors) => {
+                              const nextErrors = { ...errors };
+                              delete nextErrors[questionIndex];
+                              return nextErrors;
+                            });
+                          };
+                          reader.onerror = () =>
+                            setDiagramErrors((errors) => ({
+                              ...errors,
+                              [questionIndex]: "Could not read this image.",
+                            }));
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                    {question.diagram && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateQuestion(questionIndex, { diagram: "" });
+                          setDiagramErrors((errors) => {
+                            const nextErrors = { ...errors };
+                            delete nextErrors[questionIndex];
+                            return nextErrors;
+                          });
+                        }}
+                        className="rounded-xl px-2 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50"
+                      >
+                        Remove diagram
+                      </button>
+                    )}
+                    {quizDraft.questions.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveQuestion(questionIndex)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 size={16} /> Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
+                {diagramErrors[questionIndex] && (
+                  <p role="alert" className="mb-3 text-sm text-rose-700">
+                    {diagramErrors[questionIndex]}
+                  </p>
+                )}
 
                 <label
                   className="sr-only"
@@ -159,19 +250,27 @@ function QuizBuilderDialog({
                 >
                   Question text
                 </label>
-                <input
+                <textarea
                   id={`question-${questionIndex}`}
                   required
                   maxLength={500}
+                  rows={3}
                   value={question.text}
                   onChange={(event) =>
                     onUpdateQuestion(questionIndex, {
                       text: event.target.value,
                     })
                   }
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-violet-500"
+                  className="w-full resize-y rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-violet-500"
                   placeholder="Write your question"
                 />
+                {question.diagram && (
+                  <img
+                    src={question.diagram}
+                    alt={`Diagram for question ${questionIndex + 1}`}
+                    className="mt-3 max-h-56 max-w-full rounded-xl border border-slate-200 object-contain"
+                  />
+                )}
 
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {question.options.map((option, optionIndex) => (

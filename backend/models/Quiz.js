@@ -17,6 +17,11 @@ const questionSchema = new mongoose.Schema(
       maxlength: 1000,
       default: "",
     },
+    diagram: {
+      type: String,
+      maxlength: 280000,
+      default: "",
+    },
   },
   { _id: false }
 );

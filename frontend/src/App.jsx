@@ -42,6 +42,7 @@ const makeQuestion = () => ({
   options: ["", "", "", ""],
   correctIndex: 0,
   explanation: "",
+  diagram: "",
 });
 
 const makeQuizDraft = () => ({
@@ -454,7 +455,10 @@ function App() {
         description: data.quiz.description,
         durationMinutes: data.quiz.durationMinutes,
         level: data.quiz.level,
-        questions: data.quiz.questions,
+        questions: data.quiz.questions.map((question) => ({
+          ...question,
+          diagram: question.diagram || "",
+        })),
       });
       setEditingQuizId(quiz._id);
       setBuilderError("");

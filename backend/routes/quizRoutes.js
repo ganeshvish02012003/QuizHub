@@ -5,6 +5,14 @@ import QuizAttempt from "../models/QuizAttempt.js";
 import { requireAuth, getAuthUser } from "../middleware/auth.js";
 
 const router = Router();
+const validDiagram = (diagram) =>
+  diagram === undefined ||
+  diagram === "" ||
+  (typeof diagram === "string" &&
+    diagram.length <= 280000 &&
+    /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+      diagram
+    ));
 
 router.get("/", async (req, res) => {
   const authUser = getAuthUser(req);
@@ -52,10 +60,11 @@ router.get("/:id", async (req, res) => {
   res.json({
     quiz: {
       ...quiz,
-      questions: quiz.questions.map(({ text, options, explanation }) => ({
+      questions: quiz.questions.map(({ text, options, explanation, diagram }) => ({
         text,
         options,
         explanation: explanation || "",
+        diagram: diagram || "",
       })),
     },
   });
@@ -83,6 +92,7 @@ router.put("/:id", requireAuth, async (req, res) => {
       (question) =>
         typeof question.text === "string" &&
         question.text.trim() &&
+        validDiagram(question.diagram) &&
         (question.explanation === undefined ||
           (typeof question.explanation === "string" &&
             question.explanation.length <= 1000)) &&
@@ -169,6 +179,7 @@ router.post("/", requireAuth, async (req, res) => {
       (question) =>
         typeof question.text === "string" &&
         question.text.trim() &&
+        validDiagram(question.diagram) &&
         (question.explanation === undefined ||
           (typeof question.explanation === "string" &&
             question.explanation.length <= 1000)) &&

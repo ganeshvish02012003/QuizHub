@@ -25,6 +25,7 @@ app.use(
   })
 );
 
+app.use("/api/quizzes", express.json({ limit: "15mb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
