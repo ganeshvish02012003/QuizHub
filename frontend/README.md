@@ -1,8 +1,10 @@
 # QuizHub
 
-QuizHub is a React and Express quiz app with timed multiple-choice quizzes,
-server-scored attempts, answer review, search, categories, and a quiz creator.
-Quizzes and attempt scores are stored in MongoDB. Starter quizzes are added
+QuizHub is a React and Express learning app with topic-wise theory lessons,
+rich text formatting, HTTPS-linked inline diagrams, optional YouTube class
+videos, timed multiple-choice quizzes, server-scored attempts, answer review,
+search, categories, and creators for both quizzes and theory. Quizzes, theory
+lessons, and attempt scores are stored in MongoDB. Starter quizzes are added
 automatically when the database has no quizzes.
 
 ## Run locally

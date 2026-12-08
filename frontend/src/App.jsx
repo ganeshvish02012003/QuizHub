@@ -8,6 +8,7 @@ import {
   Calculator,
   Check,
   Clock3,
+  GraduationCap,
   LoaderCircle,
   LogIn,
   LogOut,
@@ -22,6 +23,9 @@ import {
 import { AuthDialog, ProfileDialog } from "./components/AccountDialogs.jsx";
 import QuizBuilderDialog from "./components/QuizBuilderDialog.jsx";
 import QuizCard from "./components/QuizCard.jsx";
+import TheoryBuilderDialog from "./components/TheoryBuilderDialog.jsx";
+import TheoryCard from "./components/TheoryCard.jsx";
+import TheoryReaderDialog from "./components/TheoryReaderDialog.jsx";
 import {
   QuizModeDialog,
   QuizResultDialog,
@@ -52,6 +56,23 @@ const makeQuizDraft = () => ({
   durationMinutes: 10,
   level: "Beginner",
   questions: [makeQuestion()],
+});
+
+const makeTheoryBlockKey = () => `${Date.now()}-${Math.random()}`;
+const makeTheoryTextBlock = (text = "") => ({
+  key: makeTheoryBlockKey(),
+  type: "text",
+  text,
+});
+
+const makeTheoryDraft = () => ({
+  title: "",
+  subject: "",
+  topic: "",
+  description: "",
+  level: "Beginner",
+  contentBlocks: [makeTheoryTextBlock()],
+  videoUrl: "",
 });
 
 async function readResponse(response) {
@@ -92,6 +113,18 @@ function App() {
   const [profileData, setProfileData] = useState(null);
   const [editingQuizId, setEditingQuizId] = useState(null);
   const [quizMenuOpenId, setQuizMenuOpenId] = useState(null);
+  const [theories, setTheories] = useState([]);
+  const [loadingTheories, setLoadingTheories] = useState(true);
+  const [theoryError, setTheoryError] = useState("");
+  const [theorySearch, setTheorySearch] = useState("");
+  const [theorySubject, setTheorySubject] = useState("All Subjects");
+  const [theoryBuilderOpen, setTheoryBuilderOpen] = useState(false);
+  const [theoryDraft, setTheoryDraft] = useState(makeTheoryDraft);
+  const [editingTheoryId, setEditingTheoryId] = useState(null);
+  const [savingTheory, setSavingTheory] = useState(false);
+  const [theoryBuilderError, setTheoryBuilderError] = useState("");
+  const [theoryMenuOpenId, setTheoryMenuOpenId] = useState(null);
+  const [selectedTheory, setSelectedTheory] = useState(null);
   const activeRunRef = useRef(activeRun);
   const attemptSubmittedRef = useRef(false);
 
@@ -146,7 +179,32 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!activeRun || remainingSeconds === 0) return undefined;
+    let cancelled = false;
+
+    fetch(apiUrl("/api/theories"), { credentials: "include" })
+      .then(readResponse)
+      .then((data) => {
+        if (!cancelled) {
+          setTheories(data.theories);
+          setTheoryError("");
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setTheoryError(error.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingTheories(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activeRun || activeRun.mode !== "test" || remainingSeconds === 0) {
+      return undefined;
+    }
 
     const timerId = window.setTimeout(() => {
       setRemainingSeconds((seconds) => Math.max(0, seconds - 1));
@@ -184,7 +242,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (activeRun && remainingSeconds === 0) {
+    if (activeRun?.mode === "test" && remainingSeconds === 0) {
       submitAttempt();
     }
   }, [activeRun, remainingSeconds, submitAttempt]);
@@ -206,6 +264,31 @@ function App() {
     "All Quizzes",
     ...new Set(quizzes.map((quiz) => quiz.subject)),
   ];
+  const theorySubjects = [
+    "All Subjects",
+    ...new Set(theories.map((theory) => theory.subject)),
+  ];
+  const filteredTheories = theories.filter((theory) => {
+    const query = theorySearch.trim().toLowerCase();
+    const matchesSearch =
+      !query ||
+      [theory.title, theory.subject, theory.topic, theory.description].some(
+        (value) => value.toLowerCase().includes(query)
+      );
+    const matchesSubject =
+      theorySubject === "All Subjects" || theory.subject === theorySubject;
+
+    return matchesSearch && matchesSubject;
+  });
+  const relatedQuizzes = selectedTheory
+    ? quizzes
+        .filter(
+          (quiz) =>
+            quiz.subject.toLowerCase() ===
+            selectedTheory.subject.toLowerCase()
+        )
+        .slice(0, 3)
+    : [];
 
   async function startQuiz(quizSummary, mode) {
     setApiError("");
@@ -221,10 +304,11 @@ function App() {
       setAttemptError("");
       setPracticeCheckError("");
       setResult(null);
-      setRemainingSeconds(quiz.durationMinutes * 60);
+      setRemainingSeconds(mode === "practice" ? 0 : quiz.durationMinutes * 60);
       const newRun = {
         quiz,
         mode,
+        questionOrder: quiz.questions.map((_, index) => index),
         answers: Array(quiz.questions.length).fill(-1),
         currentIndex: 0,
         feedback: {},
@@ -243,7 +327,9 @@ function App() {
     const run = activeRunRef.current;
     if (!run || submittingAttempt || run.checkingAnswer) return;
 
-    const questionIndex = run.currentIndex;
+    const displayIndex = run.currentIndex;
+    const questionIndex =
+      run.questionOrder?.[displayIndex] ?? displayIndex;
     if (run.mode === "practice" && run.feedback[questionIndex]) return;
 
     const answers = [...run.answers];
@@ -274,22 +360,24 @@ function App() {
           !current ||
           current.runKey !== run.runKey ||
           current.quiz._id !== run.quiz._id ||
-          current.currentIndex !== questionIndex
+          current.currentIndex !== displayIndex
         ) {
           return current;
         }
-        return {
+        const updated = {
           ...current,
           checkingAnswer: false,
           feedback: { ...current.feedback, [questionIndex]: feedback },
         };
+        activeRunRef.current = updated;
+        return updated;
       });
     } catch (error) {
       const current = activeRunRef.current;
       if (
         current &&
         current.runKey === run.runKey &&
-        current.currentIndex === questionIndex
+        current.currentIndex === displayIndex
       ) {
         const updated = { ...current, checkingAnswer: false };
         activeRunRef.current = updated;
@@ -302,6 +390,32 @@ function App() {
   function closeQuiz() {
     setActiveRun(null);
     setAttemptError("");
+    setPracticeCheckError("");
+  }
+
+  function shufflePracticeQuestions() {
+    const run = activeRunRef.current;
+    if (!run || run.mode !== "practice") return;
+
+    const questionOrder = [...(run.questionOrder ?? run.quiz.questions.map((_, index) => index))];
+    for (let index = questionOrder.length - 1; index > 0; index -= 1) {
+      const randomIndex = Math.floor(Math.random() * (index + 1));
+      [questionOrder[index], questionOrder[randomIndex]] = [
+        questionOrder[randomIndex],
+        questionOrder[index],
+      ];
+    }
+
+    const updatedRun = {
+      ...run,
+      questionOrder,
+      answers: Array(run.quiz.questions.length).fill(-1),
+      currentIndex: 0,
+      feedback: {},
+      checkingAnswer: false,
+    };
+    activeRunRef.current = updatedRun;
+    setActiveRun(updatedRun);
     setPracticeCheckError("");
   }
 
@@ -388,6 +502,202 @@ function App() {
     setQuizDraft(makeQuizDraft());
     setBuilderOpen(true);
     setMenuOpen(false);
+  }
+
+  function openTheoryBuilder() {
+    if (!authUser) {
+      setAuthMode("signup");
+      setAuthError("");
+      setAuthOpen(true);
+      setMenuOpen(false);
+      return;
+    }
+
+    setTheoryBuilderError("");
+    setEditingTheoryId(null);
+    setTheoryDraft(makeTheoryDraft());
+    setTheoryBuilderOpen(true);
+    setMenuOpen(false);
+  }
+
+  async function saveTheory(event) {
+    event.preventDefault();
+    setSavingTheory(true);
+    setTheoryBuilderError("");
+
+    try {
+      const contentBlocks = theoryDraft.contentBlocks.map((block) =>
+        block.type === "text"
+          ? {
+              type: "text",
+              text: block.text,
+              html: block.html || "",
+            }
+          : {
+              type: "image",
+              imageUrl: block.imageUrl || "",
+              alt: block.alt || "",
+            }
+      );
+      const content = contentBlocks
+        .filter((block) => block.type === "text")
+        .map((block) => block.text)
+        .join("\n\n")
+        .trim();
+      const data = await readResponse(
+        await fetch(
+          apiUrl(
+            editingTheoryId
+              ? `/api/theories/${editingTheoryId}`
+              : "/api/theories"
+          ),
+          {
+            method: editingTheoryId ? "PUT" : "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({
+              ...theoryDraft,
+              content,
+              contentBlocks,
+            }),
+          }
+        )
+      );
+
+      setTheories((current) =>
+        editingTheoryId
+          ? current.map((theory) =>
+              theory._id === editingTheoryId ? data.theory : theory
+            )
+          : [data.theory, ...current]
+      );
+      setTheorySubject("All Subjects");
+      setTheorySearch("");
+      setTheoryError("");
+      setTheoryBuilderOpen(false);
+      setTheoryDraft(makeTheoryDraft());
+      setEditingTheoryId(null);
+      document.getElementById("theory")?.scrollIntoView({ behavior: "smooth" });
+    } catch (error) {
+      setTheoryBuilderError(error.message);
+    } finally {
+      setSavingTheory(false);
+    }
+  }
+
+  function updateTheoryBlock(blockIndex, update) {
+    setTheoryDraft((draft) => ({
+      ...draft,
+      contentBlocks: draft.contentBlocks.map((block, index) =>
+        index === blockIndex ? { ...block, ...update } : block
+      ),
+    }));
+  }
+
+  function addTheoryTextBlock(blockIndex) {
+    setTheoryDraft((draft) => {
+      const contentBlocks = [...draft.contentBlocks];
+      contentBlocks.splice(blockIndex + 1, 0, makeTheoryTextBlock());
+      return { ...draft, contentBlocks };
+    });
+  }
+
+  function addTheoryImageBlock(blockIndex) {
+    setTheoryDraft((draft) => {
+      const contentBlocks = [...draft.contentBlocks];
+      contentBlocks.splice(blockIndex + 1, 0, {
+        key: makeTheoryBlockKey(),
+        type: "image",
+        imageUrl: "",
+        alt: "",
+      });
+      if (contentBlocks[blockIndex + 2]?.type !== "text") {
+        contentBlocks.splice(blockIndex + 2, 0, makeTheoryTextBlock());
+      }
+      return { ...draft, contentBlocks };
+    });
+  }
+
+  function removeTheoryBlock(blockIndex) {
+    setTheoryDraft((draft) => {
+      const contentBlocks = draft.contentBlocks.filter(
+        (_, index) => index !== blockIndex
+      );
+      if (!contentBlocks.some((block) => block.type === "text")) {
+        contentBlocks.push(makeTheoryTextBlock());
+      }
+      return { ...draft, contentBlocks };
+    });
+  }
+
+  async function readTheory(theory) {
+    setTheoryMenuOpenId(null);
+    try {
+      const data = await readResponse(
+        await fetch(apiUrl(`/api/theories/${theory._id}`), {
+          credentials: "include",
+        })
+      );
+      setSelectedTheory(data.theory);
+    } catch (error) {
+      setTheoryError(error.message);
+      document.getElementById("theory")?.scrollIntoView({ behavior: "smooth" });
+    }
+  }
+
+  async function editTheory(theory) {
+    setTheoryMenuOpenId(null);
+    try {
+      const data = await readResponse(
+        await fetch(apiUrl(`/api/theories/${theory._id}/edit`), {
+          credentials: "include",
+        })
+      );
+      setTheoryDraft({
+        title: data.theory.title,
+        subject: data.theory.subject,
+        topic: data.theory.topic,
+        description: data.theory.description,
+        level: data.theory.level,
+        contentBlocks: (
+          data.theory.contentBlocks?.length
+            ? data.theory.contentBlocks
+            : [{ type: "text", text: data.theory.content }]
+        ).map((block) => ({
+          ...block,
+          key: makeTheoryBlockKey(),
+        })),
+        videoUrl: data.theory.videoId
+          ? `https://youtu.be/${data.theory.videoId}`
+          : "",
+      });
+      setEditingTheoryId(theory._id);
+      setTheoryBuilderError("");
+      setTheoryBuilderOpen(true);
+    } catch (error) {
+      setTheoryError(error.message);
+    }
+  }
+
+  async function deleteTheory(theory) {
+    if (!window.confirm(`Delete "${theory.title}"? This cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      await readResponse(
+        await fetch(apiUrl(`/api/theories/${theory._id}`), {
+          method: "DELETE",
+          credentials: "include",
+        })
+      );
+      setTheories((current) =>
+        current.filter((item) => item._id !== theory._id)
+      );
+      setTheoryMenuOpenId(null);
+    } catch (error) {
+      setTheoryError(error.message);
+    }
   }
 
   async function submitAuth(event) {
@@ -485,9 +795,19 @@ function App() {
     }
   }
 
-  const currentQuestion = activeRun?.quiz.questions[activeRun.currentIndex];
+  const currentQuestion = activeRun
+    ? activeRun.quiz.questions[
+        activeRun.questionOrder?.[activeRun.currentIndex] ??
+          activeRun.currentIndex
+      ]
+    : null;
   const currentFeedback =
-    activeRun?.feedback[activeRun.currentIndex] || null;
+    activeRun
+      ? activeRun.feedback[
+          activeRun.questionOrder?.[activeRun.currentIndex] ??
+            activeRun.currentIndex
+        ] || null
+      : null;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -511,6 +831,12 @@ function App() {
               className="text-sm font-medium hover:text-violet-600"
             >
               Categories
+            </a>
+            <a
+              href="#theory"
+              className="text-sm font-medium hover:text-violet-600"
+            >
+              Study theory
             </a>
             <button
               onClick={openBuilder}
@@ -582,11 +908,24 @@ function App() {
             >
               Categories
             </a>
+            <a
+              onClick={() => setMenuOpen(false)}
+              href="#theory"
+              className="block rounded-lg p-3 hover:bg-slate-100"
+            >
+              Study theory
+            </a>
             <button
               onClick={openBuilder}
               className="w-full rounded-lg bg-violet-600 p-3 text-left font-semibold text-white"
             >
               Create a quiz
+            </button>
+            <button
+              onClick={openTheoryBuilder}
+              className="w-full rounded-lg border border-violet-200 p-3 text-left font-semibold text-violet-700 hover:bg-violet-50"
+            >
+              Add theory
             </button>
             {authUser ? (
               <>
@@ -655,7 +994,20 @@ function App() {
                 >
                   <Plus size={18} /> Create a quiz
                 </button>
+                <a
+                  href="#theory"
+                  className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-6 py-3.5 font-semibold text-violet-700 hover:bg-violet-100"
+                >
+                  <GraduationCap size={18} /> Explore theory
+                </a>
               </div>
+              <button
+                type="button"
+                onClick={openTheoryBuilder}
+                className="mt-4 text-sm font-semibold text-violet-700 hover:text-violet-900"
+              >
+                Add a theory lesson
+              </button>
 
               <div className="mt-10 flex flex-wrap gap-6 text-sm text-slate-600">
                 <span className="flex items-center gap-2">
@@ -863,6 +1215,142 @@ function App() {
           )}
         </section>
 
+        <section id="theory" className="mx-auto max-w-7xl px-5 py-12 lg:px-8">
+          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-sm font-bold uppercase tracking-widest text-violet-600">
+                Learn topic by topic
+              </p>
+              <h2 className="mt-2 text-3xl font-extrabold">Explore theory</h2>
+              <p className="mt-2 text-slate-500">
+                Read clear lessons, then practice with a related quiz.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openTheoryBuilder}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white hover:bg-violet-700"
+            >
+              <Plus size={18} /> Add theory
+            </button>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <label className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-1">
+              <Search size={20} className="shrink-0 text-slate-400" />
+              <input
+                value={theorySearch}
+                onChange={(event) => setTheorySearch(event.target.value)}
+                placeholder="Search lessons, subjects, or topics..."
+                className="w-full bg-transparent text-sm outline-none"
+                aria-label="Search theory"
+              />
+            </label>
+            <label className="sr-only" htmlFor="theory-subject-filter">
+              Filter theory by subject
+            </label>
+            <select
+              id="theory-subject-filter"
+              value={theorySubject}
+              onChange={(event) => setTheorySubject(event.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium outline-none focus:border-violet-500"
+            >
+              {theorySubjects.map((subject) => (
+                <option key={subject}>{subject}</option>
+              ))}
+            </select>
+          </div>
+
+          {theoryError && (
+            <div
+              role="alert"
+              className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+            >
+              <span className="flex items-center gap-2">
+                <AlertCircle size={18} /> {theoryError}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoadingTheories(true);
+                  fetch(apiUrl("/api/theories"), { credentials: "include" })
+                    .then(readResponse)
+                    .then((data) => {
+                      setTheories(data.theories);
+                      setTheoryError("");
+                    })
+                    .catch((error) => setTheoryError(error.message))
+                    .finally(() => setLoadingTheories(false));
+                }}
+                className="font-bold underline underline-offset-2"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {loadingTheories ? (
+            <div className="mt-10 flex items-center justify-center gap-3 py-10 text-slate-500">
+              <LoaderCircle className="animate-spin" size={20} />
+              Loading theory...
+            </div>
+          ) : (
+            <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {filteredTheories.map((theory) => (
+                <TheoryCard
+                  key={theory._id}
+                  theory={theory}
+                  menuOpen={theoryMenuOpenId === theory._id}
+                  onToggleMenu={() =>
+                    setTheoryMenuOpenId((openId) =>
+                      openId === theory._id ? null : theory._id
+                    )
+                  }
+                  onRead={() => readTheory(theory)}
+                  onEdit={() => editTheory(theory)}
+                  onDelete={() => deleteTheory(theory)}
+                />
+              ))}
+            </div>
+          )}
+
+          {!loadingTheories &&
+            filteredTheories.length === 0 &&
+            !theoryError && (
+              <div className="mt-8 rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+                <BookOpen className="mx-auto text-slate-400" size={32} />
+                <h3 className="mt-4 text-lg font-bold">
+                  {theories.length ? "No lessons found" : "No theory lessons yet"}
+                </h3>
+                <p className="mt-2 text-slate-500">
+                  {theories.length
+                    ? "Try another search or choose a different subject."
+                    : "Add the first topic lesson for other learners to study."}
+                </p>
+                {theories.length ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTheorySearch("");
+                      setTheorySubject("All Subjects");
+                    }}
+                    className="mt-4 font-semibold text-violet-600"
+                  >
+                    Clear filters
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={openTheoryBuilder}
+                    className="mt-4 font-semibold text-violet-600"
+                  >
+                    Add the first theory lesson
+                  </button>
+                )}
+              </div>
+            )}
+        </section>
+
         <section id="create" className="mx-auto max-w-7xl px-5 py-12 lg:px-8">
           <div className="flex flex-col justify-between gap-6 rounded-3xl bg-violet-600 p-8 text-white sm:p-12 md:flex-row md:items-center">
             <div>
@@ -913,14 +1401,19 @@ function App() {
         practiceCheckError={practiceCheckError}
         onChooseAnswer={chooseAnswer}
         onClose={closeQuiz}
+        onShuffle={shufflePracticeQuestions}
         onNavigate={(currentIndex) =>
-          setActiveRun((run) => ({
-            ...run,
-            currentIndex: Math.min(
-              run.quiz.questions.length - 1,
-              Math.max(0, currentIndex)
-            ),
-          }))
+          setActiveRun((run) => {
+            const updatedRun = {
+              ...run,
+              currentIndex: Math.min(
+                run.quiz.questions.length - 1,
+                Math.max(0, currentIndex)
+              ),
+            };
+            activeRunRef.current = updatedRun;
+            return updatedRun;
+          })
         }
         onSubmit={submitAttempt}
       />
@@ -973,6 +1466,29 @@ function App() {
         onRemoveQuestion={removeQuestion}
         onUpdateQuestion={updateQuestion}
         onUpdateOption={updateOption}
+      />
+      <TheoryBuilderDialog
+        open={theoryBuilderOpen}
+        editingTheoryId={editingTheoryId}
+        theoryDraft={theoryDraft}
+        setTheoryDraft={setTheoryDraft}
+        error={theoryBuilderError}
+        saving={savingTheory}
+        onClose={() => setTheoryBuilderOpen(false)}
+        onSubmit={saveTheory}
+        onUpdateBlock={updateTheoryBlock}
+        onInsertTextBlock={addTheoryTextBlock}
+        onInsertDiagramBlock={addTheoryImageBlock}
+        onRemoveBlock={removeTheoryBlock}
+      />
+      <TheoryReaderDialog
+        theory={selectedTheory}
+        relatedQuizzes={relatedQuizzes}
+        onClose={() => setSelectedTheory(null)}
+        onStartQuiz={(quiz) => {
+          setSelectedTheory(null);
+          setQuizToStart(quiz);
+        }}
       />
     </div>
   );

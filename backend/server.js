@@ -8,6 +8,7 @@ import cookieParser from "cookie-parser";
 import connectDB from "./config/db.js";
 import mongoose from "mongoose";
 import quizRoutes from "./routes/quizRoutes.js";
+import theoryRoutes from "./routes/theoryRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import { seedQuizzes } from "./data/seedQuizzes.js";
 
@@ -63,6 +64,7 @@ app.get("/api/health/db", (req, res) => {
 });
 
 app.use("/api/quizzes", quizRoutes);
+app.use("/api/theories", theoryRoutes);
 app.use("/api/auth", authRoutes);
 
 app.use((error, req, res, next) => {
