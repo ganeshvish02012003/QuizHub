@@ -65,6 +65,22 @@ const makeTheoryTextBlock = (text = "") => ({
   text,
 });
 
+const makeTheoryTableBlock = (rows, columns) => {
+  const tableRows = Array.from({ length: rows }, (_, rowIndex) => {
+    const cells = Array.from({ length: columns }, () =>
+      rowIndex === 0 ? "<th><br></th>" : "<td><br></td>"
+    ).join("");
+    return `<tr>${cells}</tr>`;
+  }).join("");
+
+  return {
+    key: makeTheoryBlockKey(),
+    type: "text",
+    text: "",
+    html: `<table><tbody>${tableRows}</tbody></table><p><br></p>`,
+  };
+};
+
 const makeTheoryDraft = () => ({
   title: "",
   subject: "",
@@ -72,7 +88,6 @@ const makeTheoryDraft = () => ({
   description: "",
   level: "Beginner",
   contentBlocks: [makeTheoryTextBlock()],
-  videoUrl: "",
 });
 
 async function readResponse(response) {
@@ -533,11 +548,16 @@ function App() {
               text: block.text,
               html: block.html || "",
             }
-          : {
+          : block.type === "image"
+            ? {
               type: "image",
               imageUrl: block.imageUrl || "",
               alt: block.alt || "",
             }
+            : {
+                type: "video",
+                videoUrl: block.videoUrl || "",
+              }
       );
       const content = contentBlocks
         .filter((block) => block.type === "text")
@@ -618,6 +638,33 @@ function App() {
     });
   }
 
+  function addTheoryVideoBlock(blockIndex) {
+    setTheoryDraft((draft) => {
+      const contentBlocks = [...draft.contentBlocks];
+      contentBlocks.splice(blockIndex + 1, 0, {
+        key: makeTheoryBlockKey(),
+        type: "video",
+        videoUrl: "",
+      });
+      if (contentBlocks[blockIndex + 2]?.type !== "text") {
+        contentBlocks.splice(blockIndex + 2, 0, makeTheoryTextBlock());
+      }
+      return { ...draft, contentBlocks };
+    });
+  }
+
+  function addTheoryTableBlock(blockIndex, rows, columns) {
+    setTheoryDraft((draft) => {
+      const contentBlocks = [...draft.contentBlocks];
+      contentBlocks.splice(
+        blockIndex + 1,
+        0,
+        makeTheoryTableBlock(rows, columns)
+      );
+      return { ...draft, contentBlocks };
+    });
+  }
+
   function removeTheoryBlock(blockIndex) {
     setTheoryDraft((draft) => {
       const contentBlocks = draft.contentBlocks.filter(
@@ -626,6 +673,22 @@ function App() {
       if (!contentBlocks.some((block) => block.type === "text")) {
         contentBlocks.push(makeTheoryTextBlock());
       }
+      return { ...draft, contentBlocks };
+    });
+  }
+
+  function moveTheoryBlock(blockIndex, direction) {
+    setTheoryDraft((draft) => {
+      const targetIndex = blockIndex + direction;
+      if (targetIndex < 0 || targetIndex >= draft.contentBlocks.length) {
+        return draft;
+      }
+
+      const contentBlocks = [...draft.contentBlocks];
+      [contentBlocks[blockIndex], contentBlocks[targetIndex]] = [
+        contentBlocks[targetIndex],
+        contentBlocks[blockIndex],
+      ];
       return { ...draft, contentBlocks };
     });
   }
@@ -653,23 +716,35 @@ function App() {
           credentials: "include",
         })
       );
+      const contentBlocks = (
+        data.theory.contentBlocks?.length
+          ? data.theory.contentBlocks
+          : [{ type: "text", text: data.theory.content }]
+      ).map((block) => ({
+        ...block,
+        ...(block.type === "video"
+          ? { videoUrl: `https://youtu.be/${block.videoId}` }
+          : {}),
+        key: makeTheoryBlockKey(),
+      }));
+      if (
+        data.theory.videoId &&
+        !contentBlocks.some((block) => block.type === "video")
+      ) {
+        contentBlocks.push({
+          key: makeTheoryBlockKey(),
+          type: "video",
+          videoUrl: `https://youtu.be/${data.theory.videoId}`,
+        });
+      }
+
       setTheoryDraft({
         title: data.theory.title,
         subject: data.theory.subject,
         topic: data.theory.topic,
         description: data.theory.description,
         level: data.theory.level,
-        contentBlocks: (
-          data.theory.contentBlocks?.length
-            ? data.theory.contentBlocks
-            : [{ type: "text", text: data.theory.content }]
-        ).map((block) => ({
-          ...block,
-          key: makeTheoryBlockKey(),
-        })),
-        videoUrl: data.theory.videoId
-          ? `https://youtu.be/${data.theory.videoId}`
-          : "",
+        contentBlocks,
       });
       setEditingTheoryId(theory._id);
       setTheoryBuilderError("");
@@ -1479,6 +1554,9 @@ function App() {
         onUpdateBlock={updateTheoryBlock}
         onInsertTextBlock={addTheoryTextBlock}
         onInsertDiagramBlock={addTheoryImageBlock}
+        onInsertTableBlock={addTheoryTableBlock}
+        onInsertYouTubeBlock={addTheoryVideoBlock}
+        onMoveBlock={moveTheoryBlock}
         onRemoveBlock={removeTheoryBlock}
       />
       <TheoryReaderDialog

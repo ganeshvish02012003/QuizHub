@@ -38,3 +38,28 @@ body {
 .theory-rich-editor ol {
   list-style-type: decimal;
 }
+
+.theory-rich-editor table,
+.theory-rich-content table {
+  width: 100%;
+  margin: 0.75rem 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.theory-rich-editor th,
+.theory-rich-editor td,
+.theory-rich-content th,
+.theory-rich-content td {
+  overflow-wrap: anywhere;
+  border: 1px solid #cbd5e1;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.theory-rich-editor th,
+.theory-rich-content th {
+  background-color: #f1f5f9;
+  font-weight: 700;
+}

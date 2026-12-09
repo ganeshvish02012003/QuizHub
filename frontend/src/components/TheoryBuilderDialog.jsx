@@ -1,4 +1,15 @@
-import { ImagePlus, LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ImagePlus,
+  LoaderCircle,
+  Plus,
+  Table2,
+  Trash2,
+  Video,
+  X,
+} from "lucide-react";
 import TheoryRichTextEditor from "./TheoryRichTextEditor.jsx";
 
 function getImagePreviewSource(block) {
@@ -38,8 +49,15 @@ function TheoryBuilderDialog({
   onUpdateBlock,
   onInsertTextBlock,
   onInsertDiagramBlock,
+  onInsertTableBlock,
+  onInsertYouTubeBlock,
+  onMoveBlock,
   onRemoveBlock,
 }) {
+  const [tableMenuIndex, setTableMenuIndex] = useState(null);
+  const [tableRows, setTableRows] = useState(3);
+  const [tableColumns, setTableColumns] = useState(3);
+
   if (!open) return null;
 
   const diagramCount = theoryDraft.contentBlocks.filter(
@@ -167,44 +185,26 @@ function TheoryBuilderDialog({
             </label>
           </div>
 
-          <label className="block space-y-2 text-sm font-semibold">
-            YouTube class video <span className="font-normal text-slate-500">(optional)</span>
-            <input
-              type="url"
-              maxLength={2048}
-              value={theoryDraft.videoUrl}
-              onChange={(event) =>
-                setTheoryDraft((draft) => ({
-                  ...draft,
-                  videoUrl: event.target.value,
-                }))
-              }
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-violet-500"
-              placeholder="https://www.youtube.com/watch?v=..."
-            />
-            <span className="block text-xs font-normal text-slate-500">
-              Paste a YouTube watch, youtu.be, Shorts, or embed link.
-            </span>
-          </label>
-
           <div className="space-y-3">
             <div>
               <h3 className="text-sm font-semibold">Theory content</h3>
               <p className="mt-1 text-xs text-slate-500">
                 Format selected text with bold, italic, underline, bullets,
-                color, or highlight. Insert HTTPS diagram links between
-                paragraphs. Up to 8 diagrams and 40 content blocks per lesson.
+                color, or highlight. Add tables, HTTPS diagrams, and YouTube
+                classes below any content block. Up to 8 diagrams and 40 blocks.
               </p>
             </div>
             {theoryDraft.contentBlocks.map((block, blockIndex) => {
               const needsFollowingText =
                 theoryDraft.contentBlocks[blockIndex + 1]?.type !== "text";
-              const canInsertDiagram =
-                !diagramLimitReached &&
+              const canInsertMedia =
                 theoryDraft.contentBlocks.length +
                   1 +
                   Number(needsFollowingText) <=
-                  40;
+                40;
+              const canInsertDiagram =
+                !diagramLimitReached &&
+                canInsertMedia;
 
               return (
               <div
@@ -214,7 +214,9 @@ function TheoryBuilderDialog({
                 {block.type === "text" ? (
                   <div className="space-y-2">
                     <span className="block text-sm font-semibold">
-                      Paragraph
+                      {block.html?.includes("<table")
+                        ? "Paragraph / table"
+                        : "Paragraph"}
                     </span>
                     <TheoryRichTextEditor
                       block={block}
@@ -223,7 +225,7 @@ function TheoryBuilderDialog({
                       }
                     />
                   </div>
-                ) : (
+                ) : block.type === "image" ? (
                   <div>
                     {getImagePreviewSource(block) && (
                       <img
@@ -270,9 +272,29 @@ function TheoryBuilderDialog({
                       />
                     </label>
                   </div>
+                ) : (
+                  <label className="block space-y-2 text-sm font-semibold">
+                    YouTube class video
+                    <input
+                      required
+                      type="url"
+                      maxLength={2048}
+                      value={block.videoUrl || ""}
+                      onChange={(event) =>
+                        onUpdateBlock(blockIndex, {
+                          videoUrl: event.target.value,
+                        })
+                      }
+                      className="w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-violet-500"
+                      placeholder="https://www.youtube.com/watch?v=..."
+                    />
+                    <span className="block text-xs font-normal text-slate-500">
+                      Paste a YouTube watch, youtu.be, Shorts, or embed link.
+                    </span>
+                  </label>
                 )}
 
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="relative mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => onInsertTextBlock(blockIndex)}
@@ -293,14 +315,117 @@ function TheoryBuilderDialog({
                   >
                     <ImagePlus size={16} /> Add diagram below
                   </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTableMenuIndex((current) =>
+                        current === blockIndex ? null : blockIndex
+                      )
+                    }
+                    disabled={contentBlockLimitReached}
+                    aria-expanded={tableMenuIndex === blockIndex}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Table2 size={16} /> Add table below
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onInsertYouTubeBlock(blockIndex)}
+                    disabled={!canInsertMedia}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Video size={16} /> Add YouTube class below
+                  </button>
+                  {tableMenuIndex === blockIndex && (
+                    <div className="absolute left-0 top-full z-30 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="text-xs font-semibold text-slate-600">
+                          Rows
+                          <select
+                            value={tableRows}
+                            onChange={(event) =>
+                              setTableRows(Number(event.target.value))
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm"
+                          >
+                            {Array.from(
+                              { length: 19 },
+                              (_, index) => index + 2
+                            ).map((count) => (
+                              <option key={count} value={count}>
+                                {count}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="text-xs font-semibold text-slate-600">
+                          Columns
+                          <select
+                            value={tableColumns}
+                            onChange={(event) =>
+                              setTableColumns(Number(event.target.value))
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm"
+                          >
+                            {Array.from(
+                              { length: 7 },
+                              (_, index) => index + 2
+                            ).map((count) => (
+                              <option key={count} value={count}>
+                                {count}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onInsertTableBlock(
+                            blockIndex,
+                            tableRows,
+                            tableColumns
+                          );
+                          setTableMenuIndex(null);
+                        }}
+                        className="mt-3 w-full rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-700"
+                      >
+                        Add table
+                      </button>
+                    </div>
+                  )}
                   {theoryDraft.contentBlocks.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveBlock(blockIndex)}
-                      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50"
-                    >
-                      <Trash2 size={16} /> Remove block
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onMoveBlock(blockIndex, -1)}
+                        disabled={blockIndex === 0}
+                        aria-label="Move block up"
+                        title="Move up"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-sm font-semibold hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <ArrowUp size={16} /> Move up
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onMoveBlock(blockIndex, 1)}
+                        disabled={
+                          blockIndex === theoryDraft.contentBlocks.length - 1
+                        }
+                        aria-label="Move block down"
+                        title="Move down"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-sm font-semibold hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <ArrowDown size={16} /> Move down
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveBlock(blockIndex)}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 size={16} /> Remove block
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

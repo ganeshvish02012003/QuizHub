@@ -19,7 +19,7 @@ function isSecureImageUrl(value) {
 
 const contentBlockSchema = new mongoose.Schema(
   {
-    type: { type: String, required: true, enum: ["text", "image"] },
+    type: { type: String, required: true, enum: ["text", "image", "video"] },
     text: { type: String, maxlength: 30000, default: "" },
     html: { type: String, maxlength: 150000, default: "" },
     imageUrl: {
@@ -32,6 +32,13 @@ const contentBlockSchema = new mongoose.Schema(
       },
     },
     alt: { type: String, trim: true, maxlength: 200, default: "" },
+    videoId: {
+      type: String,
+      validate: {
+        validator: (value) => value === undefined || /^[A-Za-z0-9_-]{11}$/.test(value),
+        message: "Provide a valid YouTube video id.",
+      },
+    },
   },
   { _id: false }
 );

@@ -94,12 +94,33 @@ function TheoryReaderDialog({ theory, relatedQuizzes, onClose, onStartQuiz }) {
                   </figure>
                 );
               }
+              if (
+                block.type === "video" &&
+                /^[A-Za-z0-9_-]{11}$/.test(block.videoId || "")
+              ) {
+                return (
+                  <section key={index}>
+                    <h3 className="mb-3 text-xl font-bold">Watch the class</h3>
+                    <div className="aspect-video overflow-hidden rounded-2xl bg-slate-950">
+                      <iframe
+                        src={`https://www.youtube-nocookie.com/embed/${block.videoId}`}
+                        title={`${theory.title} video lesson`}
+                        className="h-full w-full"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        allowFullScreen
+                        loading="lazy"
+                      />
+                    </div>
+                  </section>
+                );
+              }
               if (block.type === "text") {
                 if (block.html) {
                   return (
                     <div
                       key={index}
-                      className="whitespace-pre-wrap [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_p:last-child]:mb-0 [&_ul]:list-disc [&_ul]:pl-6"
+                      className="theory-rich-content whitespace-pre-wrap [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_p:last-child]:mb-0 [&_ul]:list-disc [&_ul]:pl-6"
                       dangerouslySetInnerHTML={{ __html: block.html }}
                     />
                   );

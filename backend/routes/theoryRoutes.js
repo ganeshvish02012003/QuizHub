@@ -19,6 +19,13 @@ const richTextOptions = {
     "ol",
     "li",
     "span",
+    "table",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "th",
+    "td",
   ],
   allowedAttributes: {
     div: ["style"],
@@ -155,6 +162,14 @@ function isValidTheory(data) {
       imageCount += 1;
       return true;
     }
+    if (
+      block.type === "video" &&
+      typeof block.videoUrl === "string" &&
+      block.videoUrl.trim() !== "" &&
+      getYoutubeVideoId(block.videoUrl) !== null
+    ) {
+      return true;
+    }
     return false;
   });
 
@@ -197,22 +212,29 @@ function getTheoryContentBlocks(data) {
 }
 
 function sanitizeTheoryContentBlocks(contentBlocks) {
-  return contentBlocks.map((block) =>
-    block.type === "text"
-      ? {
-          type: "text",
-          text: block.text,
-          html:
-            typeof block.html === "string"
-              ? sanitizeTheoryHtml(block.html)
-              : "",
-        }
-      : {
-          type: "image",
-          imageUrl: block.imageUrl,
-          alt: block.alt,
-        }
-  );
+  return contentBlocks.map((block) => {
+    if (block.type === "text") {
+      return {
+        type: "text",
+        text: block.text,
+        html:
+          typeof block.html === "string"
+            ? sanitizeTheoryHtml(block.html)
+            : "",
+      };
+    }
+    if (block.type === "image") {
+      return {
+        type: "image",
+        imageUrl: block.imageUrl,
+        alt: block.alt,
+      };
+    }
+    return {
+      type: "video",
+      videoId: getYoutubeVideoId(block.videoUrl),
+    };
+  });
 }
 
 function storedHtmlFits(contentBlocks) {
