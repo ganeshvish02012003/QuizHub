@@ -24,3 +24,17 @@ body {
   content: attr(data-placeholder);
   pointer-events: none;
 }
+
+.theory-rich-editor ul,
+.theory-rich-editor ol {
+  margin: 0.25rem 0;
+  padding-left: 1.5rem;
+}
+
+.theory-rich-editor ul {
+  list-style-type: disc;
+}
+
+.theory-rich-editor ol {
+  list-style-type: decimal;
+}
