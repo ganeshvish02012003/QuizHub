@@ -1560,6 +1560,7 @@ function App() {
         onRemoveBlock={removeTheoryBlock}
       />
       <TheoryReaderDialog
+        key={selectedTheory?._id || "no-theory"}
         theory={selectedTheory}
         relatedQuizzes={relatedQuizzes}
         onClose={() => setSelectedTheory(null)}
